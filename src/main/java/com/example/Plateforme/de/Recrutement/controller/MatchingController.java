@@ -1,94 +1,108 @@
 package com.example.Plateforme.de.Recrutement.controller;
 
 import com.example.Plateforme.de.Recrutement.Service.MatchingService;
+import com.example.Plateforme.de.Recrutement.Service.OpenRouterService;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.text.PDFTextStripper;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
-import java.util.Map;
+import java.io.File;
+import java.nio.file.*;
+import java.util.*;
 
 @Slf4j
+@RequiredArgsConstructor
 @RestController
 @RequestMapping("/api/matching")
 @CrossOrigin(origins = "http://localhost:3000")
 public class MatchingController {
 
-    @Autowired
-    private MatchingService matchingService;
+    private final OpenRouterService openRouterService;
+    private final MatchingService matchingService;
 
-    @PostMapping("/analyze")
-    public ResponseEntity<?> analyze(@RequestBody Map<String, Object> request) {
+    // ── Endpoint ATS : analyse CV sans offre spécifique ──
+    @PostMapping(value = "/ats", consumes = "multipart/form-data")
+    public ResponseEntity<?> analyseAts(
+            @RequestParam("cv") MultipartFile cvFile,
+            @RequestParam(value = "posteVise", required = false, defaultValue = "") String posteVise) {
         try {
-            log.info("📥 Request reçue: {}", request);
-            log.info("📥 Keys disponibles: {}", request.keySet());
+            Path tmpDir = Paths.get("uploads/tmp/");
+            if (!Files.exists(tmpDir)) Files.createDirectories(tmpDir);
+            String fileName = UUID.randomUUID() + "_" + cvFile.getOriginalFilename();
+            Path saved = tmpDir.resolve(fileName);
+            Files.copy(cvFile.getInputStream(), saved, StandardCopyOption.REPLACE_EXISTING);
 
-            String cvText = (String) request.get("cvText");
-            Object offreIdObj = request.get("offreId");
+            String cvText = "";
+            try {
+                File f = saved.toFile();
+                if (f.exists() && cvFile.getOriginalFilename() != null
+                        && cvFile.getOriginalFilename().toLowerCase().endsWith(".pdf")) {
+                    try (PDDocument doc = Loader.loadPDF(f)) {
+                        cvText = new PDFTextStripper().getText(doc);
+                    }
+                }
+            } catch (Exception e) {
+                log.warn("⚠️ Extraction PDF échouée: {}", e.getMessage());
+            }
+
+            if (cvText.trim().length() < 30) {
+                cvText = "CV professionnel soumis. Fichier: " + cvFile.getOriginalFilename();
+            }
+
+            Map<String, Object> result = openRouterService.analyseAts(cvText, posteVise);
+            try { Files.deleteIfExists(saved); } catch (Exception ignored) {}
+
+            return ResponseEntity.ok(result);
+
+        } catch (Exception e) {
+            log.error("❌ Erreur analyse ATS: {}", e.getMessage());
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
+        }
+    }
+
+    // ── Endpoint Analyze : matching CV + offre ──
+    @PostMapping("/analyze")
+    public ResponseEntity<?> analyze(@RequestBody Map<String, Object> body) {
+        try {
+            String cvText = (String) body.get("cvText");
+            Long offreId = Long.valueOf(body.get("offreId").toString());
 
             if (cvText == null || cvText.isBlank()) {
-                return ResponseEntity.badRequest().body("Erreur : cvText est requis.");
+                return ResponseEntity.badRequest().body(Map.of("error", "cvText vide"));
             }
-
-            if (offreIdObj == null) {
-                log.error("❌ offreId est NULL - keys reçues: {}", request.keySet());
-                return ResponseEntity.badRequest().body("Erreur : offreId est requis. Keys reçues: " + request.keySet());
-            }
-
-            Long offreId;
-            try {
-                offreId = Long.valueOf(offreIdObj.toString());
-            } catch (NumberFormatException e) {
-                return ResponseEntity.badRequest().body("Erreur : offreId doit être un nombre valide. Valeur reçue: " + offreIdObj);
-            }
-
-            log.info("✅ offreId={} cvText.length={}", offreId, cvText.length());
 
             Map<String, Object> result = matchingService.getSmartAnalysis(cvText, offreId);
             return ResponseEntity.ok(result);
 
         } catch (Exception e) {
-            log.error("❌ Erreur analyze: ", e);
-            return ResponseEntity.badRequest().body("Erreur d'analyse : " + e.getMessage());
+            log.error("❌ Erreur analyze: {}", e.getMessage());
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
     }
 
+    // ── Endpoint Lettre : génération lettre de motivation ──
     @PostMapping("/lettre")
-    public ResponseEntity<?> genererLettre(@RequestBody Map<String, Object> request) {
+    public ResponseEntity<?> genererLettre(@RequestBody Map<String, Object> body) {
         try {
-            log.info("📥 Lettre request reçue: {}", request.keySet());
-
-            String cvText = (String) request.get("cvText");
-            Object offreIdObj = request.get("offreId");
+            String cvText = (String) body.get("cvText");
+            Long offreId = Long.valueOf(body.get("offreId").toString());
+            String candidatNom = (String) body.getOrDefault("candidatNom", "");
 
             if (cvText == null || cvText.isBlank()) {
-                return ResponseEntity.badRequest().body("Erreur : cvText est requis.");
+                return ResponseEntity.badRequest().body(Map.of("error", "cvText vide"));
             }
-
-            if (offreIdObj == null) {
-                log.error("❌ offreId est NULL pour lettre - keys reçues: {}", request.keySet());
-                return ResponseEntity.badRequest().body("Erreur : offreId est requis.");
-            }
-
-            Long offreId;
-            try {
-                offreId = Long.valueOf(offreIdObj.toString());
-            } catch (NumberFormatException e) {
-                return ResponseEntity.badRequest().body("Erreur : offreId doit être un nombre valide.");
-            }
-
-            // ── FIX : récupérer candidatNom sans risque de NPE ──
-            Object candidatNomObj = request.get("candidatNom");
-            String candidatNom = (candidatNomObj != null) ? candidatNomObj.toString() : "";
-
-            log.info("✅ Génération lettre offreId={} candidat={}", offreId, candidatNom);
 
             String lettre = matchingService.genererLettreMotivation(cvText, offreId, candidatNom);
             return ResponseEntity.ok(Map.of("lettre", lettre));
 
         } catch (Exception e) {
-            log.error("❌ Erreur genererLettre: ", e);
-            return ResponseEntity.badRequest().body("Erreur génération lettre : " + e.getMessage());
+            log.error("❌ Erreur lettre: {}", e.getMessage());
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
     }
 }

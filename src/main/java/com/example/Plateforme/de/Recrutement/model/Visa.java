@@ -1,5 +1,6 @@
 package com.example.Plateforme.de.Recrutement.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
 import lombok.*;
 import java.time.LocalDate;
@@ -13,12 +14,35 @@ public class Visa {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "demande_visa_id", nullable = false, unique = true)
-    private Long demandeVisaId;
+    // ─────────────────────────────────────────────
+    //  RELATION : Visa → DemandeVisa (1:1)
+    //  Une demande approuvée génère exactement un visa
+    // ─────────────────────────────────────────────
+    @OneToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "demande_visa_id", nullable = false, unique = true)
+    @JsonIgnoreProperties({"hibernateLazyInitializer", "handler", "candidat", "candidature", "documents"})
+    private Demandevisa demandeVisa;
 
+    /** Getter de commodité — utilisé dans VisaRepository existant. */
+    public Long getDemandeVisaId() {
+        return demandeVisa != null ? demandeVisa.getId() : null;
+    }
+
+    public void setDemandeVisaId(Long demandeVisaId) {
+        if (demandeVisaId != null) {
+            Demandevisa d = new Demandevisa();
+            d.setId(demandeVisaId);
+            this.demandeVisa = d;
+        } else {
+            this.demandeVisa = null;
+        }
+    }
+
+    // ─────────────────────────────────────────────
+    //  Autres champs
+    // ─────────────────────────────────────────────
     @Column(nullable = false)
     private String type;
-    // ex: "Visa Travail", "Visa Étudiant"
 
     @Column(nullable = false)
     private String pays;
@@ -43,9 +67,7 @@ public class Visa {
     protected void onCreate() {
         this.dateCreation = LocalDate.now();
         if (this.dateObtention == null) this.dateObtention = LocalDate.now();
-        // Expiration par défaut = 1 an après obtention
         if (this.dateExpiration == null) this.dateExpiration = this.dateObtention.plusYears(1);
-        // Numéro auto si non fourni
         if (this.numeroVisa == null) this.numeroVisa = "VIS-" + System.currentTimeMillis();
     }
 }

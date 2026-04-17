@@ -7,21 +7,51 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface CandidatureRepository extends JpaRepository<Candidature, Long> {
 
-    List<Candidature> findByCandidatId(Long candidatId);
+    // ── Candidatures d'un candidat ──
+    @Query("SELECT c FROM Candidature c WHERE c.candidat.id = :candidatId")
+    List<Candidature> findByCandidatId(@Param("candidatId") Long candidatId);
 
-    List<Candidature> findByOffreId(Long offreId);
+    // ── Candidatures pour une offre (pour l'entreprise) ──
+    @Query("SELECT c FROM Candidature c WHERE c.offre.id = :offreId")
+    List<Candidature> findByOffreId(@Param("offreId") Long offreId);
 
-    boolean existsByOffreIdAndCandidatId(Long offreId, Long candidatId);
+    // ── Récupérer une candidature d'une offre (pour notification) ──
+    @Query("SELECT c FROM Candidature c WHERE c.offre.id = :offreId ORDER BY c.id DESC")
+    Optional<Candidature> findFirstByOffreId(@Param("offreId") Long offreId);
 
-    // ✅ Count par statut — pour stats admin
-    long countByStatut(String statut);
+    // ── Vérifier si un candidat a déjà postulé à une offre ──
+    @Query("SELECT COUNT(c) > 0 FROM Candidature c WHERE c.candidat.id = :candidatId AND c.offre.id = :offreId")
+    boolean existsByCandidatIdAndOffreId(@Param("candidatId") Long candidatId, @Param("offreId") Long offreId);
 
-    // ✅ Count candidatures pour toutes les offres d'une entreprise
-    @Query("SELECT COUNT(c) FROM Candidature c WHERE c.offreId IN " +
-            "(SELECT o.id FROM OffreEmploi o WHERE o.entrepriseId = :entrepriseId)")
+    // ✅ التصحيح هنا: استعمل offre.id بدل offreId
+    @Query("SELECT COUNT(c) > 0 FROM Candidature c WHERE c.offre.id = :offreId AND c.candidat.id = :candidatId")
+    boolean existsByOffreIdAndCandidatId(@Param("offreId") Long offreId, @Param("candidatId") Long candidatId);
+
+    // ── COUNT pour AdminController ──
+
+    @Query("SELECT COUNT(c) FROM Candidature c WHERE c.offre.entreprise.id = :entrepriseId")
     long countByEntrepriseId(@Param("entrepriseId") Long entrepriseId);
+
+    @Query("SELECT COUNT(c) FROM Candidature c WHERE c.offre.entreprise.id = :entrepriseId AND c.statut = :statut")
+    long countByEntrepriseIdAndStatut(@Param("entrepriseId") Long entrepriseId, @Param("statut") String statut);
+
+    @Query("SELECT COUNT(c) FROM Candidature c WHERE c.candidat.id = :candidatId")
+    long countByCandidatId(@Param("candidatId") Long candidatId);
+
+    @Query("SELECT COUNT(c) FROM Candidature c WHERE c.candidat.id = :candidatId AND c.statut = :statut")
+    long countByCandidatIdAndStatut(@Param("candidatId") Long candidatId, @Param("statut") String statut);
+
+    @Query("SELECT COUNT(c) FROM Candidature c WHERE c.offre.id = :offreId")
+    long countByOffreId(@Param("offreId") Long offreId);
+
+    @Query("SELECT COUNT(c) FROM Candidature c WHERE c.statut = :statut")
+    long countByStatut(@Param("statut") String statut);
+
+    // ✅ هذه الدالة موجودة مرتين، احذف واحدة منهما (الأولى أفضل)
+    // boolean existsByOffreIdAndCandidatId(Long offreId, Long candidatId);  // ❌ تحذف هذه
 }

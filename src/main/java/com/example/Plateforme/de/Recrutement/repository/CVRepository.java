@@ -6,6 +6,8 @@ import java.util.List;
 import java.util.Optional;
 
 public interface CVRepository extends JpaRepository<CV, Long> {
-    List<CV> findByCandidatId(Long candidatId);
-    Optional<CV> findFirstByCandidatIdOrderByIdDesc(Long candidatId);
+
+    // Spring Data résout candidat.id automatiquement
+    List<CV> findByCandidat_Id(Long candidatId);
+    Optional<CV> findFirstByCandidat_IdOrderByIdDesc(Long candidatId);
 }

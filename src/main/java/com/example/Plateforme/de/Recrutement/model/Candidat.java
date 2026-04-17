@@ -28,4 +28,6 @@ public class Candidat {
     private Utilisateur user;
     @Column(columnDefinition = "TEXT")
     private String competences;
+    @Column(name = "notif_nouvelle_offre", nullable = false)
+    private boolean notifNouvelleOffre = true; // true بالافتراضي = يستلم الإشعارات
 }

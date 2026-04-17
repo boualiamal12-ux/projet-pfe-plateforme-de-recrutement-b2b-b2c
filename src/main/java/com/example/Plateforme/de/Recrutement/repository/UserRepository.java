@@ -4,10 +4,11 @@ import com.example.Plateforme.de.Recrutement.enums.Role;
 import com.example.Plateforme.de.Recrutement.model.Utilisateur;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDate;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 
 @Repository
@@ -15,28 +16,40 @@ public interface UserRepository extends JpaRepository<Utilisateur, Long> {
 
     Optional<Utilisateur> findByEmail(String email);
 
+    boolean existsByEmail(String email);
+
+    Optional<Utilisateur> findByResetToken(String token);
+
+    Optional<Utilisateur> findByVerificationToken(String token);
+
+    // ── Pour le système de notifications ──
+    @Query("SELECT u.id FROM Utilisateur u WHERE u.role = :role")
+    List<Long> findUserIdsByRole(@Param("role") Role role);
+
+    // ── Pour AdminController ──
+
     List<Utilisateur> findByRole(Role role);
 
     List<Utilisateur> findByRoleAndValidatedFalse(Role role);
 
-    Optional<Utilisateur> findByVerificationToken(String token);
+    @Query("SELECT COUNT(u) FROM Utilisateur u WHERE u.role = :role")
+    long countByRole(@Param("role") Role role);
 
-    Optional<Utilisateur> findByResetToken(String resetToken);
-
-    // ✅ Count par role — pour stats
-    long countByRole(Role role);
-
-    // ✅ Évolution inscriptions par mois
-    @Query(value = """
-        SELECT
-            DATE_FORMAT(u.date_creation, '%Y-%m') AS mois,
-            SUM(CASE WHEN u.role = 'ENTREPRISE' THEN 1 ELSE 0 END) AS entreprises,
-            SUM(CASE WHEN u.role = 'CANDIDAT'   THEN 1 ELSE 0 END) AS candidats
-        FROM utilisateur u
-        WHERE u.date_creation IS NOT NULL
-        GROUP BY DATE_FORMAT(u.date_creation, '%Y-%m')
-        ORDER BY mois ASC
-        LIMIT 12
-        """, nativeQuery = true)
-    List<Map<String, Object>> countInscriptionsByMonth();
+    // ✅ FIX FINAL — pas de date arithmetic dans JPQL
+    // On passe la date limite en paramètre depuis Java (AdminController)
+    // Compatible MySQL, H2, PostgreSQL, Hibernate 6+
+    @Query("""
+        SELECT YEAR(u.dateCreation)  AS annee,
+               MONTH(u.dateCreation) AS mois,
+               COUNT(u)              AS nombre
+        FROM Utilisateur u
+        WHERE u.role = :role
+          AND u.dateCreation >= :dateMin
+        GROUP BY YEAR(u.dateCreation), MONTH(u.dateCreation)
+        ORDER BY YEAR(u.dateCreation), MONTH(u.dateCreation)
+        """)
+    List<Object[]> countInscriptionsByMonthAndRole(
+            @Param("role") Role role,
+            @Param("dateMin") LocalDate dateMin
+    );
 }

@@ -1,10 +1,10 @@
 package com.example.Plateforme.de.Recrutement.model;
 
 import com.example.Plateforme.de.Recrutement.enums.TypeContrat;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
-import lombok.Getter;
-import lombok.NoArgsConstructor;
-import lombok.Setter;
+import lombok.*;
+import jakarta.persistence.EntityNotFoundException;
 
 import java.time.LocalDate;
 
@@ -19,9 +19,38 @@ public class OffreEmploi {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "entreprise_id", nullable = false)
-    private Long entrepriseId;
+    // ─────────────────────────────────────────────
+    //  RELATION : OffreEmploi → Entreprise (N:1)
+    //  Une entreprise publie plusieurs offres
+    // ─────────────────────────────────────────────
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "entreprise_id", nullable = false)
+    @JsonIgnoreProperties({"hibernateLazyInitializer", "handler", "offres", "user"})
+    private Entreprise entreprise;
 
+    /** Getter de commodité — utilisé partout dans les services existants. */
+    public Long getEntrepriseId() {
+        try {
+            return entreprise != null ? entreprise.getId() : null;
+        } catch (EntityNotFoundException e) {
+            // Si l'entreprise a été supprimée, retourner null
+            return null;
+        }
+    }
+
+    public void setEntrepriseId(Long entrepriseId) {
+        if (entrepriseId != null) {
+            Entreprise e = new Entreprise();
+            e.setId(entrepriseId);
+            this.entreprise = e;
+        } else {
+            this.entreprise = null;
+        }
+    }
+
+    // ─────────────────────────────────────────────
+    //  Autres champs
+    // ─────────────────────────────────────────────
     @Column(nullable = false)
     private String titre;
 
@@ -47,7 +76,6 @@ public class OffreEmploi {
     @Column(name = "date_expiration")
     private LocalDate dateExpiration;
 
-    // ✅ NOUVEAU
     @Column(name = "nombre_postes")
     private Integer nombrePostes = 1;
 
@@ -56,6 +84,15 @@ public class OffreEmploi {
 
     @Column(name = "date_modification")
     private LocalDate dateModification;
+
+    @Column(name = "nom_entreprise")
+    private String nomEntreprise;
+
+    @Column(name = "adresse_geocodee")
+    private String adresseGeocodee;
+
+    @Column(name = "competences_requises", columnDefinition = "TEXT")
+    private String competencesRequises;
 
     @PrePersist
     protected void onCreate() {
@@ -67,15 +104,4 @@ public class OffreEmploi {
     protected void onUpdate() {
         this.dateModification = LocalDate.now();
     }
-    @Column(name = "nom_entreprise")
-    private String nomEntreprise;
-    @Column(name = "adresse_geocodee")
-    private String adresseGeocodee;
-
-    // getter + setter
-    public String getAdresseGeocodee() { return adresseGeocodee; }
-    public void setAdresseGeocodee(String adresseGeocodee) { this.adresseGeocodee = adresseGeocodee; }
-    // Dans OffreEmploi.java
-    @Column(name = "competences_requises", columnDefinition = "TEXT")
-    private String competencesRequises; // ex: "Java, React, Spring Boot"
 }

@@ -9,11 +9,13 @@ import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.File;
 import java.io.IOException;
 import java.nio.file.*;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.*;
 
 @Slf4j
@@ -26,28 +28,233 @@ public class CandidatureService {
     private final OffreEmploiRepository offreRepository;
     private final EmailService emailService;
     private final UserRepository userRepository;
-    private OpenRouterService openRouterService;
+    private final CandidatRepository candidatRepository;
+    private final FileRepository fileRepository;
+    private final OpenRouterService openRouterService;
+    private final DemandevisaService demandevisaService;
+    private final NotificationService notificationService;
+    private final ScoreCandidatureService scoreCandidatureService; // ✅ Injecté via @AllArgsConstructor
 
     private static final String UPLOAD_DIR = "uploads/cv/";
 
-    private String extractTextFromPdf(String pdfPath) {
-        try {
-            File file = new File(pdfPath);
-            log.info("📁 PDF absolute path: {}", file.getAbsolutePath());
-            log.info("📁 PDF exists: {}", file.exists());
-            if (!file.exists()) {
-                log.error("❌ PDF file NOT FOUND at: {}", file.getAbsolutePath());
-                return "";
-            }
-            try (PDDocument document = Loader.loadPDF(file)) {
-                String text = new PDFTextStripper().getText(document);
-                log.info("📄 Extracted {} chars from PDF", text.length());
-                return text;
-            }
-        } catch (Exception e) {
-            log.error("❌ Erreur PDF: {}", e.getMessage());
-            return "";
+    // --- 1. POSTULER (AVEC ANALYSE IA ET SCORE DÉTAILLÉ) ---
+    @Transactional
+    public Candidature postuler(Long candidatId, Long offreId, String lettre, MultipartFile file) throws IOException {
+
+        // Vérification existence candidat
+        if (!candidatRepository.existsById(candidatId)) {
+            log.error("❌ Erreur FK: Candidat ID {} introuvable.", candidatId);
+            throw new RuntimeException("Profil candidat inexistant. Veuillez compléter votre profil avant de postuler.");
         }
+
+        // Vérification existence offre
+        OffreEmploi offre = offreRepository.findById(offreId)
+                .orElseThrow(() -> new RuntimeException("Offre d'emploi introuvable !"));
+
+        // Vérification doublon
+        if (candidatureRepository.existsByOffreIdAndCandidatId(offreId, candidatId)) {
+            throw new RuntimeException("Vous avez déjà postulé à cette offre !");
+        }
+
+        // Sauvegarde physique du CV
+        // FIX : getOriginalFilename() peut retourner null OU "" selon le navigateur
+        String originalName = (file.getOriginalFilename() != null && !file.getOriginalFilename().isBlank())
+                ? file.getOriginalFilename().trim() : "cv.pdf";
+        String extension = originalName.contains(".") ? originalName.substring(originalName.lastIndexOf(".")) : ".pdf";
+        String fileName = UUID.randomUUID() + extension;
+
+        Path uploadPath = Paths.get(UPLOAD_DIR);
+        if (!Files.exists(uploadPath)) Files.createDirectories(uploadPath);
+        Path savedPath = uploadPath.resolve(fileName);
+        Files.copy(file.getInputStream(), savedPath, StandardCopyOption.REPLACE_EXISTING);
+
+        String absolutePath = savedPath.toAbsolutePath().toString();
+
+        // Création de l'entité File
+        File cvFile = File.builder()
+                .nomFichier(originalName)
+                .nomStockage(fileName)
+                .url(absolutePath)
+                .typeFichier("CV")
+                .tailleFichier(file.getSize())
+                .contentType(file.getContentType())
+                .dateDepot(LocalDateTime.now())
+                .build();
+
+        File savedFile = fileRepository.save(cvFile);
+
+        // Création du CV lié
+        CV cv = new CV();
+        cv.setCandidatId(candidatId);
+        cv.setFile(savedFile);
+        CV savedCv = cvRepository.save(cv);
+
+        // Extraction texte & Analyse IA Initiale
+        String cvText = extractTextFromPdf(absolutePath);
+        double initialScore = 0.0;
+        String aiFeedback = "Analyse en cours...";
+
+        try {
+            String jobDesc = (offre.getDescription() != null && !offre.getDescription().isBlank())
+                    ? offre.getDescription() : offre.getTitre();
+
+            Map<String, Object> aiResult = openRouterService.analyzeMatching(cvText, jobDesc);
+            initialScore = extractScore(aiResult);
+            aiFeedback = extractFeedback(aiResult);
+        } catch (Exception e) {
+            log.warn("⚠️ Analyse IA préliminaire échouée : {}", e.getMessage());
+        }
+
+        // Création de la candidature
+        Candidature candidature = new Candidature();
+        candidature.setCandidatId(candidatId);
+        candidature.setOffreId(offreId);
+        candidature.setCvId(savedCv.getId());
+        candidature.setLettreMotivation(lettre);
+        candidature.setStatut("EN_ATTENTE");
+        candidature.setScore(initialScore);
+        candidature.setAiFeedback(aiFeedback);
+        candidature.setDateEnvoi(LocalDate.now());
+
+        Candidature savedCandidature = candidatureRepository.save(candidature);
+
+        // ✅ SAUVEGARDE DU SCORE DÉTAILLÉ (PATCH)
+        try {
+            scoreCandidatureService.calculerEtSauvegarderScore(savedCandidature, cvText);
+        } catch (Exception e) {
+            log.warn("⚠️ ScoreCandidatureService échoué (non bloquant): {}", e.getMessage());
+        }
+
+        return savedCandidature;
+    }
+
+    // --- 2. UPDATE STATUT + EMAIL ---
+    public ResponseEntity<?> updateStatut(Long id, String statut) {
+        return candidatureRepository.findById(id).map(c -> {
+            c.setStatut(statut);
+            candidatureRepository.save(c);
+
+            if ("ACCEPTEE".equals(statut)) {
+                envoyerEmailAcceptation(c);
+            }
+
+            return ResponseEntity.ok(Map.of("message", "Statut mis à jour", "statut", statut));
+        }).orElse(ResponseEntity.notFound().build());
+    }
+
+    private void envoyerEmailAcceptation(Candidature c) {
+        try {
+            String offreTitre = offreRepository.findById(c.getOffreId())
+                    .map(OffreEmploi::getTitre).orElse("un poste");
+
+            candidatRepository.findById(c.getCandidatId()).ifPresent(candidat -> {
+                if (candidat.getUser() != null) {
+                    String prenom = candidat.getPrenom() != null ? candidat.getPrenom() : "Candidat";
+                    String html = getTemplateEmail(offreTitre, prenom);
+                    emailService.sendHtmlEmail(
+                            candidat.getUser().getEmail(),
+                            "🎉 Votre candidature a été acceptée — RecruitPro",
+                            html
+                    );
+                }
+            });
+        } catch (Exception e) {
+            log.error("❌ Erreur email acceptation: {}", e.getMessage());
+        }
+    }
+
+    // --- 3. GESTION VISA ---
+    @Transactional
+    public Demandevisa createVisaForCandidature(Long candidatureId, Map<String, Object> body) {
+        Candidature candidature = candidatureRepository.findById(candidatureId)
+                .orElseThrow(() -> new RuntimeException("Candidature introuvable"));
+
+        String pays = getString(body, "pays", "À définir");
+        String typeVisa = getString(body, "typeVisa", "Visa Travail");
+        String dateDebutStr = getString(body, "dateDebut", null);
+
+        // Documents personnalisés
+        List<String> docsRequis = new ArrayList<>();
+        Object docsRaw = body.get("documentsRequis");
+        if (docsRaw instanceof List<?> list) {
+            list.forEach(item -> {
+                if (item instanceof String s) docsRequis.add(s);
+                else if (item instanceof Map<?,?> m && m.get("nomDocument") != null) {
+                    docsRequis.add(m.get("nomDocument").toString());
+                }
+            });
+        }
+
+        Demandevisa demande = new Demandevisa();
+        demande.setCandidature(candidature);
+        demande.setCandidatId(candidature.getCandidatId());
+        demande.setPays(pays);
+        demande.setTypeVisa(typeVisa);
+        demande.setDateDebut(dateDebutStr != null ? LocalDate.parse(dateDebutStr) : LocalDate.now());
+
+        Demandevisa saved = demandevisaService.createDemandeWithDocs(demande, docsRequis);
+
+        // Notifications
+        candidatRepository.findById(candidature.getCandidatId()).ifPresent(candidat -> {
+            if (candidat.getUser() != null) {
+                notificationService.notifierCandidatVisaCreee(
+                        candidat.getUser().getId(),
+                        saved.getId(),
+                        typeVisa,
+                        pays,
+                        docsRequis.size()
+                );
+
+                try {
+                    String emailBody = buildVisaEmailHtml(candidat.getPrenom(), typeVisa, pays, docsRequis);
+                    emailService.sendHtmlEmail(candidat.getUser().getEmail(), "✈️ Dossier visa : " + pays, emailBody);
+                } catch (Exception e) { log.warn("Email visa échoué"); }
+            }
+        });
+
+        return saved;
+    }
+
+    // --- HELPERS ---
+    private String extractTextFromPdf(String pdfPath) {
+        try (PDDocument document = Loader.loadPDF(new java.io.File(pdfPath))) {
+            return new PDFTextStripper().getText(document);
+        } catch (Exception e) {
+            return "Contenu PDF illisible.";
+        }
+    }
+
+    private double extractScore(Map<String, Object> aiResult) {
+        Object raw = aiResult.getOrDefault("score_matching", aiResult.getOrDefault("score", 0.0));
+        if (raw instanceof Number n) return n.doubleValue();
+        try { return Double.parseDouble(raw.toString()); } catch (Exception e) { return 0.0; }
+    }
+
+    private String extractFeedback(Map<String, Object> aiResult) {
+        return aiResult.getOrDefault("conseil", aiResult.getOrDefault("feedback", "Analyse terminée.")).toString();
+    }
+
+    private String getString(Map<String, Object> map, String key, String def) {
+        Object v = map.get(key);
+        return (v != null && !v.toString().isBlank()) ? v.toString() : def;
+    }
+
+    private String getTemplateEmail(String titre, String prenom) {
+        return """
+            <div style="font-family:Arial;max-width:540px;margin:0 auto;padding:20px;">
+                <h2>Félicitations %s !</h2>
+                <p>Votre candidature pour le poste <strong>%s</strong> a été acceptée.</p>
+                <a href="http://localhost:3000/dashboard">Voir mon espace</a>
+            </div>
+            """.formatted(prenom, titre);
+    }
+
+    private String buildVisaEmailHtml(String prenom, String type, String pays, List<String> docs) {
+        StringBuilder sb = new StringBuilder("<ul>");
+        docs.forEach(d -> sb.append("<li>").append(d).append("</li>"));
+        sb.append("</ul>");
+        return "<h3>Bonjour %s, un dossier visa (%s) est ouvert pour %s.</h3> Documents : %s"
+                .formatted(prenom, type, pays, sb.toString());
     }
 
     public List<Candidature> getMesCandidatures(Long candidatId) {
@@ -56,168 +263,5 @@ public class CandidatureService {
 
     public List<Candidature> getCandidaturesByEntreprise(Long offreId) {
         return candidatureRepository.findByOffreId(offreId);
-    }
-
-    public Candidature postuler(Long candidatId, Long offreId, String lettre, MultipartFile file) throws IOException {
-        if (candidatureRepository.existsByOffreIdAndCandidatId(offreId, candidatId)) {
-            throw new RuntimeException("Vous avez déjà postulé à cette offre !");
-        }
-
-        // ── Sauvegarder le CV ──
-        String fileName = UUID.randomUUID() + "_" + file.getOriginalFilename();
-        Path uploadPath = Paths.get(UPLOAD_DIR);
-        if (!Files.exists(uploadPath)) Files.createDirectories(uploadPath);
-        Path savedPath = uploadPath.resolve(fileName);
-        Files.copy(file.getInputStream(), savedPath, StandardCopyOption.REPLACE_EXISTING);
-
-        String absolutePath = savedPath.toAbsolutePath().toString();
-        log.info("✅ CV saved at absolute path: {}", absolutePath);
-
-        CV cv = new CV();
-        cv.setCandidatId(candidatId);
-        cv.setUrl(absolutePath);
-        cv.setNom(file.getOriginalFilename());
-        CV savedCv = cvRepository.save(cv);
-
-        // ── Extraire le texte du PDF ──
-        String cvText = extractTextFromPdf(absolutePath);
-        if (cvText == null || cvText.trim().length() < 50) {
-            log.warn("⚠️ PDF image-based détecté ({} chars)", cvText != null ? cvText.trim().length() : 0);
-            cvText = "Candidat a soumis un CV professionnel. " +
-                    "Fichier: " + file.getOriginalFilename() + ". " +
-                    "Le CV est au format image, analyse basée sur le profil du candidat.";
-        }
-
-        // ── Analyse IA ──
-        OffreEmploi offre = offreRepository.findById(offreId).orElseThrow();
-
-        // ✅ null-safe description pour l'IA
-        String description = offre.getDescription();
-        if (description == null || description.isBlank()) {
-            description = offre.getTitre() != null ? offre.getTitre() : "Poste à pourvoir";
-        }
-
-        double score = 0.0;
-        String aiFeedback = "";
-
-        try {
-            Map<String, Object> aiResult = openRouterService.analyzeMatching(cvText, description);
-            log.info("📊 Résultat IA brut: {}", aiResult);
-
-            // ✅ FIX PRINCIPAL : l'IA retourne "score_matching", pas "score"
-            Object rawScore = aiResult.get("score_matching");
-            if (rawScore == null) rawScore = aiResult.get("scoreMatching");
-            if (rawScore == null) rawScore = aiResult.get("score");
-
-            if (rawScore instanceof Number) {
-                score = ((Number) rawScore).doubleValue();
-            } else if (rawScore != null) {
-                try { score = Double.parseDouble(rawScore.toString()); } catch (Exception ignored) {}
-            }
-
-            // ✅ FIX PRINCIPAL : l'IA retourne "conseil", pas "feedback"
-            Object rawFeedback = aiResult.get("conseil");
-            if (rawFeedback == null) rawFeedback = aiResult.get("resume_matching");
-            if (rawFeedback == null) rawFeedback = aiResult.get("feedback");
-
-            aiFeedback = (rawFeedback != null) ? rawFeedback.toString() : "Analyse disponible dans votre dashboard.";
-
-            log.info("✅ Score extrait: {} | Feedback: {}", score, aiFeedback);
-
-        } catch (Exception e) {
-            log.error("❌ Erreur analyse IA (non bloquant): {}", e.getMessage());
-            score = 0.0;
-            aiFeedback = "Analyse indisponible pour le moment.";
-        }
-
-        // ── Créer la candidature ──
-        Candidature candidature = new Candidature();
-        candidature.setCandidatId(candidatId);
-        candidature.setOffreId(offreId);
-        candidature.setCvId(savedCv.getId());
-        candidature.setLettreMotivation(lettre);
-        candidature.setStatut("EN_ATTENTE");
-        candidature.setScore(score);
-        candidature.setAiFeedback(aiFeedback);
-        candidature.setDateEnvoi(java.time.LocalDate.now());
-
-        return candidatureRepository.save(candidature);
-    }
-
-    // ✅ updateStatut — avec email de notification
-    public ResponseEntity<?> updateStatut(Long id, String statut) {
-        return candidatureRepository.findById(id).map(c -> {
-            c.setStatut(statut);
-            candidatureRepository.save(c);
-
-            if ("ACCEPTEE".equals(statut)) {
-                try {
-                    String offreTitre = offreRepository.findById(c.getOffreId())
-                            .map(OffreEmploi::getTitre)
-                            .orElse("un poste");
-
-                    userRepository.findById(c.getCandidatId()).ifPresent(user -> {
-                        String html = """
-                            <div style="font-family: Arial, sans-serif; max-width: 520px;
-                                        margin: 0 auto; background: #f0f4f8; padding: 40px 20px;">
-                                <div style="background: white; border-radius: 18px; padding: 40px;
-                                            box-shadow: 0 4px 20px rgba(0,0,0,0.06);">
-                                    <div style="text-align: center; margin-bottom: 32px;">
-                                        <div style="display: inline-block; background: #060b13;
-                                                    padding: 10px 24px; border-radius: 12px;">
-                                            <span style="color: white; font-size: 18px; font-weight: 800;">
-                                                RecruitPro
-                                            </span>
-                                        </div>
-                                    </div>
-                                    <div style="text-align: center; font-size: 52px; margin-bottom: 24px;">🎉</div>
-                                    <h1 style="color: #0f172a; font-size: 22px; font-weight: 700;
-                                               text-align: center; margin: 0 0 12px;">
-                                        Candidature acceptée !
-                                    </h1>
-                                    <p style="color: #64748b; text-align: center; font-size: 14px;
-                                               line-height: 1.7; margin: 0 0 32px;">
-                                        Félicitations ! Votre candidature pour le poste de
-                                        <strong>%s</strong> a été acceptée.<br/>
-                                        Connectez-vous à votre dashboard pour voir
-                                        votre demande de visa. ✈️
-                                    </p>
-                                    <div style="text-align: center; margin-bottom: 32px;">
-                                        <a href="http://localhost:3000/dashboard"
-                                           style="background: #26c1c9; color: white; padding: 14px 36px;
-                                                  border-radius: 10px; text-decoration: none;
-                                                  font-size: 15px; font-weight: 700; display: inline-block;">
-                                            Voir mon dashboard →
-                                        </a>
-                                    </div>
-                                    <div style="background: #f8fafc; border-radius: 10px; padding: 16px;
-                                                border-left: 3px solid #26c1c9;">
-                                        <p style="color: #64748b; font-size: 13px; margin: 0; line-height: 1.8;">
-                                            ✅ Candidature acceptée<br/>
-                                            ✈️ Demande de visa en cours de préparation<br/>
-                                            📄 Documents requis bientôt disponibles
-                                        </p>
-                                    </div>
-                                    <p style="color: #94a3b8; font-size: 12px; text-align: center; margin-top: 24px;">
-                                        © 2026 RecruitPro · Tous droits réservés
-                                    </p>
-                                </div>
-                            </div>
-                        """.formatted(offreTitre);
-
-                        emailService.sendHtmlEmail(
-                                user.getEmail(),
-                                "🎉 Votre candidature a été acceptée — RecruitPro",
-                                html
-                        );
-                        log.info("✅ Email acceptation envoyé à {}", user.getEmail());
-                    });
-                } catch (Exception e) {
-                    log.error("❌ Erreur email acceptation: {}", e.getMessage());
-                }
-            }
-
-            return ResponseEntity.ok(Map.of("message", "Statut mis à jour", "statut", statut));
-        }).orElse(ResponseEntity.notFound().build());
     }
 }

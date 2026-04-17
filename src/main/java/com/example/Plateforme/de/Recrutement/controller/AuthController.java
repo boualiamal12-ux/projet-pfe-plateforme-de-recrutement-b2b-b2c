@@ -1,76 +1,90 @@
 package com.example.Plateforme.de.Recrutement.controller;
 
 import com.example.Plateforme.de.Recrutement.Service.AuthService;
-
-import com.example.Plateforme.de.Recrutement.Service.VerificationService;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.HttpStatus;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
 
+@Slf4j
+@RequiredArgsConstructor
 @RestController
 @RequestMapping("/api/auth")
 @CrossOrigin(origins = "http://localhost:3000")
 public class AuthController {
 
-    @Autowired
-    private AuthService authService;
+    private final AuthService authService;
 
-    @Autowired
-    private com.example.Plateforme.de.Recrutement.controller.RegisterService registerService;
-
-    @PostMapping("/login")
-    public ResponseEntity<?> login(@RequestBody Map<String, String> request) {
-        try {
-            Map<String, Object> response = authService.login(
-                    request.get("email"),
-                    request.get("password")
-            );
-            return ResponseEntity.ok(response);
-        } catch (RuntimeException e) {
-            // 💡 EL FAZA HOUNI: Nrajj3ou JSON object fih el "message"
-            // bech React (err.response.data.message) ya9rah mrigel
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                    .body(Map.of("message", e.getMessage()));
-        }
-    }
-
+    // POST /api/auth/register
     @PostMapping("/register")
-    public ResponseEntity<?> register(@RequestBody Map<String, Object> data) {
+    public ResponseEntity<?> register(@RequestBody Map<String, Object> body) {
         try {
-            String result = registerService.register(data);
-            // 💡 Nrajj3ou JSON object houni zeda lél sécurité
-            return ResponseEntity.ok(Map.of("message", result));
-        } catch (Exception e) {
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                    .body(Map.of("message", e.getMessage()));
+            return ResponseEntity.ok(authService.register(body));
+        } catch (RuntimeException e) {
+            log.warn("⚠️ Register : {}", e.getMessage());
+            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
         }
     }
-    @PostMapping("/forgot-password")
-    public ResponseEntity<?> forgotPassword(@RequestBody Map<String, String> request) {
-        authService.processForgotPassword(request.get("email"));
-        return ResponseEntity.ok(Map.of("message", "Email envoyé avec succès !"));
-    }
 
-    @PostMapping("/reset-password")
-    public ResponseEntity<?> resetPassword(@RequestBody Map<String, String> request) {
-        authService.updatePassword(request.get("token"), request.get("password"));
-        return ResponseEntity.ok(Map.of("message", "Mot de passe modifié avec succès !"));
-    }
-    // ✅ AJOUTE dans AuthController
-    @Autowired
-    private VerificationService verificationService;
-
+    // GET /api/auth/verify-email?token=xxx
     @GetMapping("/verify-email")
     public ResponseEntity<?> verifyEmail(@RequestParam String token) {
         try {
-            String role = verificationService.verifierEmail(token);
-            return ResponseEntity.ok(Map.of("message", "ok", "role", role));
-        } catch (Exception e) {
-            return ResponseEntity.badRequest()
-                    .body(Map.of("error", e.getMessage()));
+            return ResponseEntity.ok(authService.verifyEmail(token));
+        } catch (RuntimeException e) {
+            log.warn("⚠️ VerifyEmail : {}", e.getMessage());
+            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
         }
     }
+
+    // POST /api/auth/login
+    @PostMapping("/login")
+    public ResponseEntity<?> login(@RequestBody Map<String, String> body) {
+        try {
+            return ResponseEntity.ok(authService.login(body));
+        } catch (RuntimeException e) {
+            log.warn("⚠️ Login : {}", e.getMessage());
+            return ResponseEntity.status(401).body(Map.of("message", e.getMessage()));
+        }
+    }
+
+    // POST /api/auth/forgot-password
+    // Body : { "email": "user@example.com" }
+    @PostMapping("/forgot-password")
+    public ResponseEntity<?> forgotPassword(@RequestBody Map<String, String> body) {
+        try {
+            String email = body.get("email");
+            if (email == null || email.isBlank())
+                return ResponseEntity.badRequest().body(Map.of("message", "Email requis."));
+            return ResponseEntity.ok(authService.forgotPassword(email));
+        } catch (RuntimeException e) {
+            log.warn("⚠️ ForgotPassword : {}", e.getMessage());
+            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
+        }
+    }
+
+    // POST /api/auth/reset-password
+    // Body : { "token": "uuid...", "password": "nouveauMotDePasse" }
+    //   ou  { "token": "uuid...", "newPassword": "nouveauMotDePasse" }
+    @PostMapping("/reset-password")
+    public ResponseEntity<?> resetPassword(@RequestBody Map<String, String> body) {
+        try {
+            String token = body.get("token");
+            // Accepte "password" (frontend) ET "newPassword" (fallback)
+            String newPassword = body.get("password") != null
+                    ? body.get("password")
+                    : body.get("newPassword");
+            if (token == null || token.isBlank())
+                return ResponseEntity.badRequest().body(Map.of("message", "Token requis."));
+            if (newPassword == null || newPassword.isBlank())
+                return ResponseEntity.badRequest().body(Map.of("message", "Nouveau mot de passe requis."));
+            return ResponseEntity.ok(authService.resetPassword(token, newPassword));
+        } catch (RuntimeException e) {
+            log.warn("⚠️ ResetPassword : {}", e.getMessage());
+            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
+        }
+    }
+
 }

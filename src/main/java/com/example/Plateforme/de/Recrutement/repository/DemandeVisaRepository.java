@@ -2,23 +2,18 @@ package com.example.Plateforme.de.Recrutement.repository;
 
 import com.example.Plateforme.de.Recrutement.model.Demandevisa;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.repository.query.Param;
+import org.springframework.stereotype.Repository;
 
 import java.util.List;
 
+@Repository
 public interface DemandeVisaRepository extends JpaRepository<Demandevisa, Long> {
 
-    List<Demandevisa> findByCandidatId(Long candidatId);
-
-    List<Demandevisa> findByStatut(String statut);
-
-    List<Demandevisa> findAllByOrderByDateCreationDesc();
-
-    @Query("SELECT d FROM Demandevisa d WHERE " +
-            "LOWER(d.candidatNom) LIKE LOWER(CONCAT('%', :search, '%')) OR " +
-            "LOWER(d.pays) LIKE LOWER(CONCAT('%', :search, '%'))")
-    List<Demandevisa> searchByNomOrPays(@Param("search") String search);
+    List<Demandevisa> findByCandidat_Id(Long candidatId);
 
     long countByStatut(String statut);
+
+    List<Demandevisa> findAllByOrderByDateCreationDesc();
+    // زيد هاذا السطر — مستعمل في DemandeVisaController الجديد
+    List<Demandevisa> findByCandidature_Id(Long candidatureId);
 }

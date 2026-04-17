@@ -6,7 +6,11 @@ import java.util.List;
 import java.util.Optional;
 
 public interface VisaRepository extends JpaRepository<Visa, Long> {
-    Optional<Visa> findByDemandeVisaId(Long demandeVisaId);
-    boolean existsByDemandeVisaId(Long demandeVisaId);
+
+    // ✅ Correction des noms de méthodes
+    Optional<Visa> findByDemandeVisa_Id(Long demandeVisaId);
+
+    boolean existsByDemandeVisa_Id(Long demandeVisaId);
+
     List<Visa> findByStatut(String statut);
 }

@@ -34,4 +34,6 @@ public class Entreprise {
     @OneToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "user_id", referencedColumnName = "id")
     private Utilisateur user;
+    @Column(name = "quota_extra", nullable = false, columnDefinition = "INTEGER DEFAULT 0")
+    private Integer quotaExtra = 0;
 }

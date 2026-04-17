@@ -23,7 +23,10 @@ public class OpenRouterService {
 
     private static final String OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
 
-    private final HttpClient httpClient = HttpClient.newHttpClient();
+    private final HttpClient httpClient = HttpClient.newBuilder()
+            .version(HttpClient.Version.HTTP_1_1)
+            .connectTimeout(java.time.Duration.ofSeconds(30))
+            .build();
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     /**
@@ -36,22 +39,34 @@ public class OpenRouterService {
 
         try {
             String prompt = """
-                Tu es un expert RH senior. Analyse la compatibilité entre ce CV et cette offre d'emploi.
-                Réponds UNIQUEMENT en JSON valide, sans texte avant ou après, sans markdown, sans backticks :
-                {
-                  "score_matching": <nombre entier entre 0 et 100>,
-                  "points_forts": ["compétence 1", "compétence 2", "compétence 3"],
-                  "competences_manquantes": ["skill 1", "skill 2"],
-                  "conseil": "<conseil personnalisé en 2-3 phrases en français, direct et actionnable>",
-                  "resume_matching": "<une phrase résumant le niveau de compatibilité>"
-                }
-                
-                CV du candidat: %s
-                
-                Description du poste: %s
-                """.formatted(
-                    cvText.substring(0, Math.min(cvText.length(), 3000)),
-                    offreText.substring(0, Math.min(offreText.length(), 1500))
+    [CONTEXTE] : Tu agis comme un système ATS (Applicant Tracking System) intelligent spécialisé dans le recrutement IT. 
+    Ta mission est d'évaluer la pertinence technique d'un candidat pour un poste spécifique.
+
+    [DIRECTIVES DE SCORING] :
+    - Score > 80 : Le candidat possède toutes les technos clés (ex: Spring Boot, React) et l'expérience requise.
+    - Score 50-80 : Il manque une techno majeure mais le profil est solide.
+    - Score < 50 : Écart technologique trop important.
+
+    [CONTRAINTES DE SORTIE] :
+    - Réponds UNIQUEMENT avec un objet JSON valide.
+    - Pas de markdown (PAS de ```json), pas de texte introductif, pas de conclusion.
+    - Si une information est absente, mets "Non spécifié".
+
+    [STRUCTURE JSON] :
+    {
+      "score_matching": <int>,
+      "points_forts": ["max 3 points techniques"],
+      "competences_manquantes": ["outils/frameworks mentionnés dans l'offre mais absents du CV"],
+      "conseil": "<conseil court et technique en français>",
+      "resume_matching": "<une phrase synthétique sur l'adéquation du profil>"
+    }
+
+    [INPUT DATA] :
+    CV : %s
+    OFFRE : %s
+    """.formatted(
+                    cvText.substring(0, Math.min(cvText.length(), 5000)),
+                    offreText.substring(0, Math.min(offreText.length(), 2000))
             );
 
             Map<String, Object> result = callOpenRouter(prompt);
@@ -228,7 +243,112 @@ public class OpenRouterService {
         return parsed;
     }
 
-    // ── Helper fallback ──
+    /**
+     * Analyse ATS d'un CV sans offre spécifique.
+     * Retourne un JSON structuré pour le frontend CvAtsSection.
+     */
+    public Map<String, Object> analyseAts(String cvText, String posteVise) {
+        if (cvText == null || cvText.isBlank()) {
+            return buildAtsEmpty("CV vide ou illisible.");
+        }
+
+        String posteContext = (posteVise != null && !posteVise.isBlank())
+                ? "Poste visé par le candidat : " + posteVise
+                : "Analyse générale du CV (pas de poste spécifique précisé).";
+
+        try {
+            String prompt = """
+                Tu es un expert ATS (Applicant Tracking System) et consultant RH senior.
+                Analyse ce CV de manière professionnelle et bienveillante.
+                %s
+                
+                Réponds UNIQUEMENT en JSON valide, sans markdown, sans backticks, sans texte avant ou après :
+                {
+                  "score": <entier 0-100>,
+                  "resume": "<une phrase résumant la qualité globale du CV>",
+                  "lisibilite_ats": "<Bonne|Moyenne|Faible>",
+                  "conseil_format": "<conseil court sur le format/mise en page>",
+                  "points_forts": ["<point1>", "<point2>", "<point3>"],
+                  "points_faibles": ["<point1>", "<point2>"],
+                  "sections": {
+                    "contact":     {"present": true, "note": "<conseil>"},
+                    "experience":  {"present": true, "note": "<conseil>"},
+                    "formation":   {"present": true, "note": "<conseil>"},
+                    "competences": {"present": false, "note": "<conseil>"},
+                    "langues":     {"present": true,  "note": "<conseil>"},
+                    "photo":       {"present": false, "note": "<conseil>"}
+                  },
+                  "mots_cles_presents":  ["<mot1>", "<mot2>"],
+                  "mots_cles_manquants": ["<mot1>", "<mot2>"],
+                  "conseils_prioritaires": ["<conseil1>", "<conseil2>", "<conseil3>"],
+                  "cours_recommandes": [
+                    {
+                      "titre": "<nom du cours recommandé>",
+                      "raison": "<pourquoi ce cours>",
+                      "urlYoutube": null
+                    }
+                  ]
+                }
+                
+                CV du candidat :
+                %s
+                """.formatted(
+                    posteContext,
+                    cvText.substring(0, Math.min(cvText.length(), 3500))
+            );
+
+            Map<String, Object> result = callOpenRouter(prompt);
+
+            // Normaliser le score
+            Object rawScore = result.get("score");
+            if (rawScore == null) rawScore = result.get("score_matching");
+            double score = 0.0;
+            if (rawScore instanceof Number) {
+                score = ((Number) rawScore).doubleValue();
+            } else if (rawScore != null) {
+                try { score = Double.parseDouble(rawScore.toString()); } catch (Exception ignored) {}
+            }
+            result.put("score", (int) Math.min(100, Math.max(0, score)));
+
+            // Garantir les listes
+            for (String key : List.of("points_forts", "points_faibles",
+                    "mots_cles_presents", "mots_cles_manquants",
+                    "conseils_prioritaires", "cours_recommandes")) {
+                if (!(result.get(key) instanceof List)) result.put(key, new ArrayList<>());
+            }
+
+            // Garantir les strings
+            for (String key : List.of("resume", "lisibilite_ats", "conseil_format")) {
+                Object v = result.get(key);
+                result.put(key, v != null ? v.toString() : "");
+            }
+
+            return result;
+
+        } catch (Exception e) {
+            log.error("❌ Erreur analyseAts: {}", e.getMessage(), e);
+            return buildAtsEmpty("Analyse indisponible. Réessayez.");
+        }
+    }
+
+    // ── Helper fallback ATS ──
+    private Map<String, Object> buildAtsEmpty(String msg) {
+        Map<String, Object> m = new HashMap<>();
+        m.put("score", 0);
+        m.put("resume", msg);
+        m.put("lisibilite_ats", "Faible");
+        m.put("conseil_format", "");
+        m.put("points_forts", new ArrayList<>());
+        m.put("points_faibles", new ArrayList<>());
+        m.put("sections", new HashMap<>());
+        m.put("mots_cles_presents", new ArrayList<>());
+        m.put("mots_cles_manquants", new ArrayList<>());
+        m.put("conseils_prioritaires", new ArrayList<>());
+        m.put("cours_recommandes", new ArrayList<>());
+        return m;
+    }
+
+    // ── Helper fallback Matching ──
     private Map<String, Object> buildFallback(double score, String feedback) {
         Map<String, Object> m = new HashMap<>();
         m.put("score_matching", score);
@@ -240,4 +360,53 @@ public class OpenRouterService {
         m.put("lettre", "");
         return m;
     }
+    public Map<String, Object> callAi(String prompt) throws Exception {
+        return callOpenRouter(prompt);
+    }
+
+    /**
+     * Appel IA simple — retourne du texte brut (pas JSON).
+     * Utilisé pour le chat conversationnel entretien.
+     */
+    public String chatSimple(String prompt) throws Exception {
+        Map<String, Object> body = new HashMap<>();
+        body.put("model", openRouterModel);
+        body.put("messages", List.of(Map.of("role", "user", "content", prompt)));
+        body.put("max_tokens", 500);
+
+        String requestBody = objectMapper.writeValueAsString(body);
+
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(OPENROUTER_URL))
+                .header("Authorization", "Bearer " + openRouterKey)
+                .header("Content-Type", "application/json")
+                .header("HTTP-Referer", "http://localhost:8081")
+                .POST(HttpRequest.BodyPublishers.ofString(requestBody))
+                .build();
+
+        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+
+        if (response.statusCode() != 200) {
+            log.error("❌ chatSimple erreur status={} body={}", response.statusCode(), response.body());
+            throw new RuntimeException("Erreur OpenRouter: " + response.statusCode());
+        }
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> respMap = objectMapper.readValue(response.body(), Map.class);
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> choices = (List<Map<String, Object>>) respMap.get("choices");
+        if (choices == null || choices.isEmpty()) throw new RuntimeException("Réponse IA vide");
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> msg = (Map<String, Object>) choices.get(0).get("message");
+        if (msg == null) throw new RuntimeException("Message null");
+
+        Object content = msg.get("content");
+        return content != null ? content.toString().trim() : "Je n'ai pas pu générer une réponse.";
+    }
+    public String getModelName() {
+        return openRouterModel != null ? openRouterModel : "unknown";
+    }
+
 }

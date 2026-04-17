@@ -1,165 +1,224 @@
 package com.example.Plateforme.de.Recrutement.controller;
 
-import com.example.Plateforme.de.Recrutement.Service.EmailService;
-import com.example.Plateforme.de.Recrutement.dto.EntrepriseAdminDTO;
 import com.example.Plateforme.de.Recrutement.enums.Role;
+import com.example.Plateforme.de.Recrutement.model.Candidat;
 import com.example.Plateforme.de.Recrutement.model.Entreprise;
 import com.example.Plateforme.de.Recrutement.model.Utilisateur;
 import com.example.Plateforme.de.Recrutement.repository.*;
-import lombok.AllArgsConstructor;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDate;
+import java.time.Month;
+import java.time.format.TextStyle;
 import java.util.*;
-import java.util.stream.Collectors;
 
-@AllArgsConstructor
+@Slf4j
+@RequiredArgsConstructor
 @RestController
 @RequestMapping("/api/admin")
 @CrossOrigin(origins = "http://localhost:3000")
 public class AdminController {
 
-    private final UserRepository userRepository;
-    private final EntrepriseRepository entrepriseRepository;
-    private final CandidatRepository candidatRepository;
-    private final OffreEmploiRepository offreEmploiRepository;
-    private final CandidatureRepository candidatureRepository;
-    private final EmailService emailService;
+    private final UserRepository         userRepository;
+    private final EntrepriseRepository   entrepriseRepository;
+    private final CandidatRepository     candidatRepository;
+    private final OffreEmploiRepository  offreRepository;
+    private final CandidatureRepository  candidatureRepository;
 
-    // ✅ GET /all
+    // GET /api/admin/all
     @GetMapping("/all")
-    public List<EntrepriseAdminDTO> getAllEntreprises() {
-        return userRepository.findByRole(Role.ENTREPRISE).stream().map(user -> {
-            Entreprise ent = entrepriseRepository.findByUserId(user.getId()).orElse(null);
-            long nbOffres       = offreEmploiRepository.countByEntrepriseId(user.getId());
-            long nbCandidatures = candidatureRepository.countByEntrepriseId(user.getId());
-            return EntrepriseAdminDTO.builder()
-                    .id(user.getId())
-                    .email(user.getEmail())
-                    .validated(user.isValidated())
-                    .nomEntreprise(ent != null ? ent.getNomEntreprise() : "")
-                    .secteur(ent != null ? ent.getSecteur() : "")
-                    .ville(ent != null ? ent.getVille() : "")
-                    .taille(ent != null ? ent.getTaille() : "")
-                    .nombreOffres(nbOffres)
-                    .nombreCandidatures(nbCandidatures)
-                    .build();
-        }).collect(Collectors.toList());
+    public ResponseEntity<?> getAllEntreprises() {
+        List<Utilisateur> users = userRepository.findByRole(Role.ENTREPRISE);
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (Utilisateur u : users) {
+            Entreprise ent = entrepriseRepository.findByUserId(u.getId()).orElse(null);
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("id",            u.getId());
+            row.put("email",         u.getEmail());
+            row.put("validated",     u.isValidated());
+            row.put("role",          u.getRole());
+            row.put("nomEntreprise", ent != null ? ent.getNomEntreprise() : null);
+            row.put("secteur",       ent != null ? ent.getSecteur()       : null);
+            row.put("ville",         ent != null ? ent.getVille()         : null);
+            row.put("telephone",     ent != null ? ent.getTelephone()     : null);
+            row.put("siteWeb",       ent != null ? ent.getSiteWeb()       : null);
+            row.put("description",   ent != null ? ent.getDescription()   : null);
+            row.put("logoUrl",       ent != null ? ent.getLogoUrl()       : null);
+            result.add(row);
+        }
+        return ResponseEntity.ok(result);
     }
 
+    // GET /api/admin/candidats
     @GetMapping("/candidats")
-    public List<Utilisateur> getAllCandidats() {
-        return userRepository.findByRole(Role.CANDIDAT);
+    public ResponseEntity<?> getAllCandidats() {
+        List<Utilisateur> users = userRepository.findByRole(Role.CANDIDAT);
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (Utilisateur u : users) {
+            Candidat cand = candidatRepository.findByUser_Id(u.getId()).orElse(null);
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("id",        u.getId());
+            row.put("email",     u.getEmail());
+            row.put("validated", u.isValidated());
+            row.put("role",      u.getRole());
+            row.put("nom",       cand != null ? cand.getNom()       : u.getNom());
+            row.put("prenom",    cand != null ? cand.getPrenom()    : u.getPrenom());
+            row.put("telephone", cand != null ? cand.getTelephone() : null);
+            row.put("ville",     cand != null ? cand.getVille()     : null);
+            result.add(row);
+        }
+        return ResponseEntity.ok(result);
     }
 
-    @GetMapping("/pending")
-    public List<Utilisateur> getPending() {
-        return userRepository.findByRoleAndValidatedFalse(Role.ENTREPRISE);
-    }
+    // ✅ GET /api/admin/candidats/{userId}/details — NOUVEAU
+    @GetMapping("/candidats/{userId}/details")
+    public ResponseEntity<?> getCandidatDetails(@PathVariable Long userId) {
+        Utilisateur u = userRepository.findById(userId).orElse(null);
+        if (u == null) return ResponseEntity.notFound().build();
 
-    @PutMapping("/validate/{id}")
-    public ResponseEntity<?> validate(@PathVariable Long id) {
-        Utilisateur user = userRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Utilisateur non trouvé"));
-        user.setValidated(true);
-        userRepository.save(user);
+        Candidat cand = candidatRepository.findByUser_Id(userId).orElse(null);
 
-        String html = """
-            <div style="font-family: Arial, sans-serif; max-width: 520px;
-                        margin: 0 auto; background: #f0f4f8; padding: 40px 20px;">
-                <div style="background: white; border-radius: 18px; padding: 40px;">
-                    <div style="text-align: center; margin-bottom: 24px;">
-                        <div style="font-size: 52px;">🎉</div>
-                    </div>
-                    <h1 style="color: #0f172a; font-size: 22px; font-weight: 700;
-                               text-align: center; margin: 0 0 12px;">Compte approuvé !</h1>
-                    <p style="color: #64748b; text-align: center; font-size: 14px;
-                               line-height: 1.7; margin: 0 0 32px;">
-                        Votre compte entreprise sur <strong>RecruitPro</strong> a été validé.
-                    </p>
-                    <div style="text-align: center;">
-                        <a href="http://localhost:3000/login"
-                           style="background: #26c1c9; color: white; padding: 14px 36px;
-                                  border-radius: 10px; text-decoration: none;
-                                  font-size: 15px; font-weight: 700; display: inline-block;">
-                            Accéder à mon compte →
-                        </a>
-                    </div>
-                </div>
-            </div>
-        """;
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("id",          u.getId());
+        row.put("email",       u.getEmail());
+        row.put("validated",   u.isValidated());
+        row.put("role",        u.getRole());
+        row.put("nom",         cand != null ? cand.getNom()         : u.getNom());
+        row.put("prenom",      cand != null ? cand.getPrenom()      : u.getPrenom());
+        row.put("telephone",   cand != null ? cand.getTelephone()   : null);
+        row.put("ville",       cand != null ? cand.getVille()       : null);
+        row.put("nationalite", cand != null ? cand.getNationalite() : null);
+        row.put("linkedin",    cand != null ? cand.getLinkedin()    : null);
+        row.put("competences", cand != null ? cand.getCompetences() : null);
+        row.put("photoUrl",    cand != null ? cand.getPhotoUrl()    : null);
 
-        emailService.sendHtmlEmail(user.getEmail(),
-                "🎉 Votre compte entreprise est approuvé — RecruitPro", html);
-
-        return ResponseEntity.ok(Map.of("message", "Compte validé !"));
-    }
-
-    @PutMapping("/update/{id}")
-    public ResponseEntity<?> updateUser(@PathVariable Long id, @RequestBody Utilisateur updated) {
-        Utilisateur user = userRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Non trouvé"));
-        user.setEmail(updated.getEmail());
-        user.setValidated(updated.isValidated());
-        userRepository.save(user);
-        return ResponseEntity.ok(Map.of("message", "Mis à jour !"));
-    }
-
-    @DeleteMapping("/delete/{id}")
-    public ResponseEntity<?> deleteUser(@PathVariable Long id) {
-        Utilisateur user = userRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Utilisateur non trouvé"));
-
-        if (user.getRole() == Role.ENTREPRISE) {
-            entrepriseRepository.findByUserId(id).ifPresent(entrepriseRepository::delete);
-        } else if (user.getRole() == Role.CANDIDAT) {
-            candidatRepository.findByUser_Id(id).ifPresent(candidatRepository::delete);
+        try {
+            row.put("candidatures", candidatureRepository.findByCandidatId(userId));
+        } catch (Exception ignored) {
+            row.put("candidatures", List.of());
         }
 
-        userRepository.delete(user);
-        return ResponseEntity.ok(Map.of("message", "Compte supprimé !"));
+        return ResponseEntity.ok(row);
     }
 
-    // ✅ GET /stats — statistiques globales
+    // PUT /api/admin/validate/{userId}
+    @PutMapping("/validate/{userId}")
+    public ResponseEntity<?> validateEntreprise(@PathVariable Long userId) {
+        return userRepository.findById(userId).map(u -> {
+            u.setValidated(true);
+            userRepository.save(u);
+            return ResponseEntity.ok(Map.of("message", "Compte validé"));
+        }).orElse(ResponseEntity.notFound().build());
+    }
+
+    // PUT /api/admin/update/{userId}
+    @PutMapping("/update/{userId}")
+    public ResponseEntity<?> updateUser(@PathVariable Long userId,
+                                        @RequestBody Map<String, Object> body) {
+        return userRepository.findById(userId).map(u -> {
+            if (body.containsKey("validated"))
+                u.setValidated(Boolean.TRUE.equals(body.get("validated")));
+            if (body.containsKey("email"))
+                u.setEmail((String) body.get("email"));
+            userRepository.save(u);
+            entrepriseRepository.findByUserId(userId).ifPresent(ent -> {
+                if (body.containsKey("nomEntreprise")) ent.setNomEntreprise((String) body.get("nomEntreprise"));
+                if (body.containsKey("secteur"))       ent.setSecteur((String) body.get("secteur"));
+                if (body.containsKey("ville"))         ent.setVille((String) body.get("ville"));
+                entrepriseRepository.save(ent);
+            });
+            return ResponseEntity.ok(Map.of("message", "Mis à jour"));
+        }).orElse(ResponseEntity.notFound().build());
+    }
+
+    // DELETE /api/admin/delete/{userId}
+    @DeleteMapping("/delete/{userId}")
+    public ResponseEntity<?> deleteUser(@PathVariable Long userId) {
+        if (!userRepository.existsById(userId))
+            return ResponseEntity.notFound().build();
+        userRepository.deleteById(userId);
+        return ResponseEntity.ok(Map.of("message", "Supprimé"));
+    }
+
+    // GET /api/admin/stats
     @GetMapping("/stats")
-    public ResponseEntity<Map<String, Object>> getStats() {
-        Map<String, Object> stats = new LinkedHashMap<>();
+    public ResponseEntity<?> getStats() {
+        try {
+            Map<String, Object> stats = new LinkedHashMap<>();
 
-        // 1. Totaux
-        stats.put("totalEntreprises",  userRepository.countByRole(Role.ENTREPRISE));
-        stats.put("totalCandidats",    userRepository.countByRole(Role.CANDIDAT));
-        stats.put("totalOffres",       offreEmploiRepository.count());
-        stats.put("totalCandidatures", candidatureRepository.count());
+            stats.put("totalEntreprises",  userRepository.countByRole(Role.ENTREPRISE));
+            stats.put("totalCandidats",    userRepository.countByRole(Role.CANDIDAT));
+            stats.put("totalOffres",       offreRepository.count());
+            stats.put("totalCandidatures", candidatureRepository.count());
 
-        // 2. Répartition par statut
-        Map<String, Long> repartition = new LinkedHashMap<>();
-        repartition.put("ACCEPTEE",   candidatureRepository.countByStatut("ACCEPTEE"));
-        repartition.put("REFUSEE",    candidatureRepository.countByStatut("REFUSEE"));
-        repartition.put("EN_ATTENTE", candidatureRepository.countByStatut("EN_ATTENTE"));
-        stats.put("repartitionStatuts", repartition);
+            Map<String, Long> repartition = new LinkedHashMap<>();
+            repartition.put("ACCEPTEE",   candidatureRepository.countByStatut("ACCEPTEE"));
+            repartition.put("EN_ATTENTE", candidatureRepository.countByStatut("EN_ATTENTE"));
+            repartition.put("REFUSEE",    candidatureRepository.countByStatut("REFUSEE"));
+            stats.put("repartitionStatuts", repartition);
 
-        // 3. Top 5 entreprises
-        List<Map<String, Object>> topEntreprises = userRepository
-                .findByRole(Role.ENTREPRISE).stream()
-                .map(user -> {
-                    Entreprise ent = entrepriseRepository.findByUserId(user.getId()).orElse(null);
-                    long nbOffres = offreEmploiRepository.countByEntrepriseId(user.getId());
-                    long nbCands  = candidatureRepository.countByEntrepriseId(user.getId());
-                    Map<String, Object> m = new LinkedHashMap<>();
-                    m.put("id",             user.getId());
-                    m.put("nom",            ent != null && ent.getNomEntreprise() != null ? ent.getNomEntreprise() : user.getEmail());
-                    m.put("nbOffres",       nbOffres);
-                    m.put("nbCandidatures", nbCands);
-                    return m;
-                })
-                .sorted((a, b) -> Long.compare((long) b.get("nbOffres"), (long) a.get("nbOffres")))
-                .limit(5)
-                .collect(Collectors.toList());
-        stats.put("topEntreprises", topEntreprises);
+            List<Utilisateur> entUsers = userRepository.findByRole(Role.ENTREPRISE);
+            List<Map<String, Object>> topEntreprises = new ArrayList<>();
+            for (Utilisateur u : entUsers) {
+                entrepriseRepository.findByUserId(u.getId()).ifPresent(ent -> {
+                    long nbOffres = offreRepository.countByEntrepriseId(ent.getId());
+                    Map<String, Object> row = new LinkedHashMap<>();
+                    row.put("id",       ent.getId());
+                    row.put("nom",      ent.getNomEntreprise() != null ? ent.getNomEntreprise() : u.getEmail());
+                    row.put("nbOffres", nbOffres);
+                    topEntreprises.add(row);
+                });
+            }
+            topEntreprises.sort((a, b) -> Long.compare((Long) b.get("nbOffres"), (Long) a.get("nbOffres")));
+            stats.put("topEntreprises", topEntreprises.stream().limit(5).toList());
 
-        // 4. Évolution inscriptions par mois
-        stats.put("evolutionInscriptions", userRepository.countInscriptionsByMonth());
+            LocalDate dateMin = LocalDate.now().minusYears(1);
+            List<Object[]> rawEnt  = userRepository.countInscriptionsByMonthAndRole(Role.ENTREPRISE, dateMin);
+            List<Object[]> rawCand = userRepository.countInscriptionsByMonthAndRole(Role.CANDIDAT,   dateMin);
 
-        return ResponseEntity.ok(stats);
+            Map<String, Map<String, Object>> evolMap = new LinkedHashMap<>();
+            for (Object[] row : rawEnt) {
+                String key = buildKey(row);
+                evolMap.computeIfAbsent(key, k -> buildEntry(row)).put("entreprises", ((Number) row[2]).longValue());
+            }
+            for (Object[] row : rawCand) {
+                String key = buildKey(row);
+                evolMap.computeIfAbsent(key, k -> buildEntry(row)).put("candidats", ((Number) row[2]).longValue());
+            }
+
+            List<Map<String, Object>> evolution = new ArrayList<>(evolMap.values());
+            evolution.forEach(e -> {
+                e.putIfAbsent("entreprises", 0L);
+                e.putIfAbsent("candidats",   0L);
+            });
+            stats.put("evolutionInscriptions", evolution);
+
+            return ResponseEntity.ok(stats);
+
+        } catch (Exception e) {
+            log.error("Erreur /admin/stats : {}", e.getMessage(), e);
+            return ResponseEntity.internalServerError()
+                    .body(Map.of("error", "Erreur stats: " + e.getMessage()));
+        }
+    }
+
+    private String buildKey(Object[] row) {
+        int annee = ((Number) row[0]).intValue();
+        int mois  = ((Number) row[1]).intValue();
+        return annee + "-" + String.format("%02d", mois);
+    }
+
+    private Map<String, Object> buildEntry(Object[] row) {
+        int annee = ((Number) row[0]).intValue();
+        int mois  = ((Number) row[1]).intValue();
+        String nomMois = Month.of(mois).getDisplayName(TextStyle.SHORT, Locale.FRENCH);
+        Map<String, Object> entry = new LinkedHashMap<>();
+        entry.put("mois",    nomMois);
+        entry.put("annee",   annee);
+        entry.put("moisNum", mois);
+        return entry;
     }
 }
