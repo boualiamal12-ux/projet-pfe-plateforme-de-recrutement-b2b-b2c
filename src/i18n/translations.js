@@ -32,7 +32,7 @@ export const translations = {
     statJobs:      { fr: "Offres actives",                      en: "Active jobs",                                  ar: "وظائف نشطة",                     de: "Aktive Stellen",                    es: "Empleos activos",                     zh: "在职招聘" },
     statCompanies: { fr: "Entreprises",                         en: "Companies",                                    ar: "شركات",                          de: "Unternehmen",                       es: "Empresas",                            zh: "公司" },
     statCandidats: { fr: "Candidats",                           en: "Candidates",                                   ar: "مترشحون",                        de: "Bewerber",                          es: "Candidatos",                          zh: "求职者" },
-    whyTitle:      { fr: "Pourquoi RecruitPro ?",               en: "Why RecruitPro?",                              ar: "لماذا RecruitPro؟",              de: "Warum RecruitPro?",                 es: "¿Por qué RecruitPro?",                zh: "为什么选择 RecruitPro？" },
+    whyTitle:      { fr: "Pourquoi {name} ?",               en: "Why {name}?",                              ar: "لماذا {name}؟",              de: "Warum {name}?",                 es: "¿Por qué {name}?",                zh: "为什么选择 {name}？" },
     whyDesc:       { fr: "Une expérience de recrutement fluide et moderne.", en: "A smooth and modern recruitment experience.",    ar: "تجربة توظيف سلسة وعصرية.",       de: "Ein reibungsloses, modernes Recruiting-Erlebnis.", es: "Una experiencia de reclutamiento fluida y moderna.", zh: "流畅现代的招聘体验。" },
     feat1Title:    { fr: "Postulez en 1 clic",                  en: "Apply in 1 click",                             ar: "تقدّم بنقرة واحدة",              de: "Mit 1 Klick bewerben",              es: "Postúlate en 1 clic",                 zh: "一键申请" },
     feat1Desc:     { fr: "Votre profil est votre CV. Postulez instantanément sans paperasse inutile.", en: "Your profile is your resume. Apply instantly without unnecessary paperwork.", ar: "ملفك الشخصي هو سيرتك الذاتية. تقدّم فوراً.", de: "Dein Profil ist dein Lebenslauf. Bewirb dich sofort.", es: "Tu perfil es tu CV. Postúlate al instante.", zh: "您的个人资料就是您的简历，即时申请。" },
@@ -41,7 +41,7 @@ export const translations = {
     feat3Title:    { fr: "Suivi en temps réel",                 en: "Real-time tracking",                           ar: "متابعة فورية",                   de: "Echtzeit-Tracking",                 es: "Seguimiento en tiempo real",          zh: "实时跟踪" },
     feat3Desc:     { fr: "Recevez des notifications dès qu'un recruteur consulte votre profil.", en: "Get notified as soon as a recruiter views your profile.", ar: "احصل على إشعار فور اطلاع المسؤول على ملفك.", de: "Erhalte Benachrichtigungen, sobald ein Recruiter dein Profil ansieht.", es: "Recibe notificaciones en cuanto un reclutador vea tu perfil.", zh: "招聘官查看您资料时立即通知。" },
     ctaTitle:      { fr: "Prêt à franchir le pas ?",            en: "Ready to take the leap?",                      ar: "هل أنت مستعد للانطلاق؟",         de: "Bereit für den nächsten Schritt?",  es: "¿Listo para dar el salto?",           zh: "准备好迈出这一步了吗？" },
-    ctaDesc:       { fr: "Rejoignez RecruitPro aujourd'hui et trouvez le job de vos rêves.", en: "Join RecruitPro today and find your dream job.", ar: "انضم إلى RecruitPro اليوم وابحث عن وظيفة أحلامك.", de: "Tritt RecruitPro heute bei und finde deinen Traumjob.", es: "Únete a RecruitPro hoy y encuentra el trabajo de tus sueños.", zh: "立即加入 RecruitPro，找到您的梦想工作。" },
+    ctaDesc:       { fr: "Rejoignez {name} aujourd'hui et trouvez le job de vos rêves.", en: "Join {name} today and find your dream job.", ar: "انضم إلى {name} اليوم وابحث عن وظيفة أحلامك.", de: "Tritt {name} heute bei und finde deinen Traumjob.", es: "Únete a {name} hoy y encuentra el trabajo de tus sueños.", zh: "立即加入 {name}，找到您的梦想工作。" },
     ctaBtn:        { fr: "Créer mon compte gratuitement",       en: "Create my free account",                       ar: "إنشاء حسابي مجاناً",             de: "Kostenloses Konto erstellen",       es: "Crear mi cuenta gratis",              zh: "免费创建我的账户" },
   },
 
@@ -193,14 +193,92 @@ export const translations = {
     updateSuccess:   { fr: "Mise à jour réussie",               en: "Update successful",                            ar: "تم التحديث بنجاح",               de: "Aktualisierung erfolgreich",        es: "Actualización exitosa",               zh: "更新成功" },
     deleteSuccess:   { fr: "Supprimé avec succès",              en: "Deleted successfully",                         ar: "تم الحذف بنجاح",                  de: "Erfolgreich gelöscht",              es: "Eliminado con éxito",                 zh: "删除成功" },
   },
+
+  candidat: {
+    nav_offres:        { fr: "Offres d'emploi",       en: "Job Offers",          ar: "عروض العمل",           de: "Stellenangebote",        es: "Ofertas de empleo" },
+    nav_favoris:       { fr: "Mes favoris",            en: "My Favorites",        ar: "المفضلة",              de: "Meine Favoriten",         es: "Mis favoritos" },
+    nav_candidatures:  { fr: "Mes candidatures",       en: "My Applications",     ar: "طلباتي",               de: "Meine Bewerbungen",       es: "Mis candidaturas" },
+    nav_visas:         { fr: "Mes visas",              en: "My Visas",            ar: "تأشيراتي",             de: "Meine Visa",              es: "Mis visados" },
+    nav_cours:         { fr: "Cours & Formation",      en: "Courses & Training",  ar: "الدورات والتدريب",     de: "Kurse & Weiterbildung",   es: "Cursos y Formación" },
+    nav_ats:           { fr: "Analyse CV ATS",         en: "ATS CV Analysis",     ar: "تحليل السيرة الذاتية", de: "ATS-Analyse",             es: "Análisis CV ATS" },
+    nav_entretiens:    { fr: "Mes entretiens",         en: "My Interviews",       ar: "مقابلاتي",             de: "Meine Gespräche",         es: "Mis entrevistas" },
+    nav_notifications: { fr: "Notifications",          en: "Notifications",       ar: "الإشعارات",            de: "Benachrichtigungen",      es: "Notificaciones" },
+    nav_parametres:    { fr: "Paramètres",             en: "Settings",            ar: "الإعدادات",            de: "Einstellungen",           es: "Configuración" },
+    voir_profil:       { fr: "Voir le profil",         en: "View profile",        ar: "عرض الملف",            de: "Profil ansehen",          es: "Ver perfil" },
+    deconnexion:       { fr: "Déconnexion",            en: "Logout",              ar: "تسجيل الخروج",         de: "Abmelden",                es: "Cerrar sesión" },
+    quitter:           { fr: "Quitter la session",     en: "Quit session",        ar: "إنهاء الجلسة",         de: "Sitzung beenden",         es: "Cerrar sesión" },
+    bienvenue:         { fr: "Bienvenue,",             en: "Welcome,",            ar: "مرحباً،",              de: "Willkommen,",             es: "Bienvenido," },
+    trouver_emploi:    { fr: "Trouvez votre prochain emploi parmi", en: "Find your next job among", ar: "ابحث عن وظيفتك من بين", de: "Finden Sie Ihren nächsten Job unter", es: "Encuentra tu próximo empleo entre" },
+    offres_dispo:      { fr: "offres disponibles",     en: "available jobs",      ar: "وظيفة متاحة",          de: "verfügbare Stellen",      es: "ofertas disponibles" },
+    rechercher_offre:  { fr: "Métier, compétences...", en: "Job, skills...",      ar: "الوظيفة، المهارات...", de: "Beruf, Fähigkeiten...",   es: "Puesto, habilidades..." },
+    postuler:          { fr: "Postuler",               en: "Apply",               ar: "تقدّم",                de: "Bewerben",                es: "Postularse" },
+    deja_postule:      { fr: "Déjà postulé",           en: "Already applied",     ar: "تقدمت بالفعل",         de: "Bereits beworben",        es: "Ya postulado" },
+    voir_offre:        { fr: "Voir l'offre",           en: "View offer",          ar: "عرض الوظيفة",          de: "Stelle ansehen",          es: "Ver oferta" },
+    aucune_offre:      { fr: "Aucune offre trouvée",   en: "No jobs found",       ar: "لا توجد وظائف",        de: "Keine Stellen gefunden",  es: "Sin ofertas" },
+    mes_candidatures:  { fr: "Mes candidatures 📋",    en: "My Applications 📋",  ar: "طلباتي 📋",            de: "Meine Bewerbungen 📋",    es: "Mis candidaturas 📋" },
+    candidature_s:     { fr: "candidature(s)",         en: "application(s)",      ar: "طلب(ات)",              de: "Bewerbung(en)",           es: "candidatura(s)" },
+    aucune_candidature:{ fr: "Aucune candidature",     en: "No applications",     ar: "لا توجد طلبات",        de: "Keine Bewerbungen",       es: "Sin candidaturas" },
+    voir_offres:       { fr: "Voir les offres →",      en: "See jobs →",          ar: "عرض الوظائف →",        de: "Stellen ansehen →",       es: "Ver ofertas →" },
+    envoyee_le:        { fr: "Envoyée le",             en: "Sent on",             ar: "أُرسل في",             de: "Gesendet am",             es: "Enviada el" },
+    statut_attente:    { fr: "En attente ⏳",           en: "Pending ⏳",           ar: "قيد الانتظار ⏳",      de: "Ausstehend ⏳",            es: "Pendiente ⏳" },
+    statut_encours:    { fr: "En cours 🔍",             en: "In progress 🔍",      ar: "قيد المراجعة 🔍",     de: "In Bearbeitung 🔍",       es: "En curso 🔍" },
+    statut_acceptee:   { fr: "Acceptée ✅",             en: "Accepted ✅",          ar: "مقبول ✅",             de: "Angenommen ✅",            es: "Aceptada ✅" },
+    statut_refusee:    { fr: "Refusée ❌",              en: "Rejected ❌",          ar: "مرفوض ❌",             de: "Abgelehnt ❌",             es: "Rechazada ❌" },
+    step_envoyee:      { fr: "Envoyée",                en: "Sent",                ar: "أُرسل",                de: "Gesendet",                es: "Enviada" },
+    step_encours:      { fr: "En cours",               en: "In progress",         ar: "قيد المراجعة",         de: "In Bearbeitung",          es: "En curso" },
+    step_acceptee:     { fr: "Acceptée",               en: "Accepted",            ar: "مقبول",                de: "Angenommen",              es: "Aceptada" },
+    visa_tip:          { fr: "Votre employeur a initié une demande de visa. Cliquez sur Mes visas pour uploader vos documents.", en: "Your employer has initiated a visa request. Click My Visas to upload your documents.", ar: "بدأ صاحب العمل طلب تأشيرة. انقر على تأشيراتي لرفع المستندات.", de: "Ihr Arbeitgeber hat einen Visumantrag gestellt. Klicken Sie auf Meine Visa.", es: "Su empleador inició una solicitud de visado. Haga clic en Mis visados." },
+    cours_titre:       { fr: "Développez vos compétences", en: "Develop your skills", ar: "طوّر مهاراتك",    de: "Entwickeln Sie Ihre Fähigkeiten", es: "Desarrolla tus habilidades" },
+    cours_desc:        { fr: "Accédez à des cours sélectionnés pour booster votre profil et décrocher l'emploi idéal.", en: "Access selected courses to boost your profile and land the ideal job.", ar: "الوصول إلى دورات مختارة لتعزيز ملفك.", de: "Nutzen Sie ausgewählte Kurse, um Ihr Profil zu stärken.", es: "Accede a cursos seleccionados para impulsar tu perfil." },
+    cours_label:       { fr: "Cours",                  en: "Courses",             ar: "دورات",                de: "Kurse",                   es: "Cursos" },
+    categories_label:  { fr: "Catégories",             en: "Categories",          ar: "فئات",                 de: "Kategorien",              es: "Categorías" },
+    debutant_label:    { fr: "Débutant",               en: "Beginner",            ar: "مبتدئ",                de: "Anfänger",                es: "Principiante" },
+    rechercher_cours:  { fr: "Rechercher un cours...", en: "Search a course...",  ar: "ابحث عن دورة...",     de: "Kurs suchen...",          es: "Buscar un curso..." },
+    cours_trouves:     { fr: "cours trouvé",           en: "course found",        ar: "دورة موجودة",         de: "Kurs gefunden",           es: "curso encontrado" },
+    cours_trouves_pl:  { fr: "cours trouvés",          en: "courses found",       ar: "دورات موجودة",        de: "Kurse gefunden",          es: "cursos encontrados" },
+    aucun_cours:       { fr: "Aucun cours trouvé",     en: "No courses found",    ar: "لا توجد دورات",        de: "Keine Kurse gefunden",    es: "Sin cursos" },
+    cours_bientot:     { fr: "De nouveaux cours seront ajoutés prochainement !", en: "New courses coming soon!", ar: "ستُضاف دورات جديدة قريباً!", de: "Neue Kurse folgen bald!", es: "¡Nuevos cursos próximamente!" },
+    reinit_filtres:    { fr: "Réinitialiser les filtres", en: "Reset filters",    ar: "إعادة الفلاتر",        de: "Filter zurücksetzen",     es: "Restablecer filtros" },
+    voir_cours:        { fr: "Voir le cours →",        en: "View course →",       ar: "عرض الدورة →",         de: "Kurs ansehen →",          es: "Ver curso →" },
+    a_propos_cours:    { fr: "À propos de ce cours",   en: "About this course",   ar: "حول هذه الدورة",       de: "Über diesen Kurs",        es: "Sobre este curso" },
+    instructeur:       { fr: "Instructeur",            en: "Instructor",          ar: "المدرب",               de: "Dozent",                  es: "Instructor" },
+    video_cours:       { fr: "Vidéo du cours",         en: "Course video",        ar: "فيديو الدورة",         de: "Kursvideo",               es: "Vídeo del curso" },
+    video_bientot:     { fr: "Vidéo bientôt disponible", en: "Video coming soon", ar: "الفيديو قريباً",       de: "Video folgt bald",        es: "Vídeo próximamente" },
+    ouvrir_youtube:    { fr: "Ouvrir sur YouTube",     en: "Open on YouTube",     ar: "فتح على يوتيوب",       de: "Auf YouTube öffnen",      es: "Abrir en YouTube" },
+    apprendre:         { fr: "Ce que vous allez apprendre", en: "What you will learn", ar: "ما ستتعلمه",     de: "Was Sie lernen werden",   es: "Lo que aprenderás" },
+    concepts:          { fr: "Concepts fondamentaux",  en: "Core concepts",       ar: "المفاهيم الأساسية",    de: "Grundkonzepte",           es: "Conceptos fundamentales" },
+    pratiques:         { fr: "Exemples pratiques",     en: "Practical examples",  ar: "أمثلة عملية",          de: "Praxisbeispiele",         es: "Ejemplos prácticos" },
+    bonnes_pratiques:  { fr: "Bonnes pratiques",       en: "Best practices",      ar: "أفضل الممارسات",       de: "Best Practices",          es: "Buenas prácticas" },
+    cas_usage:         { fr: "Cas d'usage réels",      en: "Real use cases",      ar: "حالات استخدام حقيقية", de: "Reale Anwendungsfälle",   es: "Casos de uso reales" },
+    telecharger_res:   { fr: "Télécharger les ressources", en: "Download resources", ar: "تحميل الموارد",     de: "Ressourcen herunterladen", es: "Descargar recursos" },
+    notif_titre:       { fr: "Mes notifications",      en: "My Notifications",    ar: "إشعاراتي",             de: "Meine Benachrichtigungen", es: "Mis notificaciones" },
+    tout_marquer:      { fr: "Tout marquer comme lu",  en: "Mark all as read",    ar: "تحديد الكل كمقروء",    de: "Alle als gelesen markieren", es: "Marcar todo como leído" },
+    aucune_notif:      { fr: "Aucune notification",    en: "No notifications",    ar: "لا توجد إشعارات",      de: "Keine Benachrichtigungen", es: "Sin notificaciones" },
+    mon_profil:        { fr: "Mon profil",             en: "My Profile",          ar: "ملفي الشخصي",          de: "Mein Profil",             es: "Mi perfil" },
+    modifier:          { fr: "Modifier",               en: "Edit",                ar: "تعديل",                de: "Bearbeiten",              es: "Editar" },
+    enregistrer:       { fr: "Enregistrer",            en: "Save",                ar: "حفظ",                  de: "Speichern",               es: "Guardar" },
+    annuler:           { fr: "Annuler",                en: "Cancel",              ar: "إلغاء",                de: "Abbrechen",               es: "Cancelar" },
+    prenom:            { fr: "Prénom",                 en: "First name",          ar: "الاسم",                de: "Vorname",                 es: "Nombre" },
+    nom:               { fr: "Nom",                    en: "Last name",           ar: "اللقب",                de: "Nachname",                es: "Apellido" },
+    telephone:         { fr: "Téléphone",              en: "Phone",               ar: "الهاتف",               de: "Telefon",                 es: "Teléfono" },
+    ville:             { fr: "Ville",                  en: "City",                ar: "المدينة",              de: "Stadt",                   es: "Ciudad" },
+    nationalite:       { fr: "Nationalité",            en: "Nationality",         ar: "الجنسية",              de: "Nationalität",            es: "Nacionalidad" },
+    linkedin:          { fr: "LinkedIn",               en: "LinkedIn",            ar: "لينكدإن",              de: "LinkedIn",                es: "LinkedIn" },
+    chargement:        { fr: "Chargement...",          en: "Loading...",          ar: "جارٍ التحميل...",      de: "Wird geladen...",         es: "Cargando..." },
+    formation_badge:   { fr: "Formation",              en: "Training",            ar: "تدريب",                de: "Weiterbildung",           es: "Formación" },
+  },
 };
 
-export function t(keyPath, lang = "fr") {
+export function t(keyPath, lang = "fr", vars = {}) {
   const keys = keyPath.split(".");
   let obj = translations;
   for (const k of keys) {
     if (!obj || !obj[k]) return keyPath;
     obj = obj[k];
   }
-  return obj[lang] || obj["fr"] || keyPath;
+  let result = obj[lang] || obj["fr"] || keyPath;
+  Object.entries(vars).forEach(([k, v]) => {
+    result = result.replaceAll(`{${k}}`, v);
+  });
+  return result;
 }
